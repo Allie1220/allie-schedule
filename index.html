@@ -324,7 +324,7 @@
     <button class="tab-btn" onclick="switchTab('stats')">📊 時數統計</button>
     <button class="tab-btn" onclick="switchTab('leave')">🌿 休假管理</button>
   </nav>
-  <span id="sync-status" style="font-size:11px; letter-spacing:1px; color:var(--text3); white-space:nowrap; cursor:pointer;" onclick="setApiUrl()" title="點此設定 API 網址">⚙ 未設定 API</span>
+  <span id="sync-status" style="font-size:11px; letter-spacing:1px; color:var(--text3); white-space:nowrap;">⟳ 載入中…</span>
 </header>
 
 <!-- Loading overlay -->
@@ -565,7 +565,7 @@
 //  GOOGLE SHEETS API 設定
 //  部署後把 SCRIPT_URL 換成你的 Apps Script 網址
 // ════════════════════════════════
-let SCRIPT_URL = localStorage.getItem('jcx_script_url') || '';
+let SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxefhc6noyDcpF3A-b8cLLZ6cfZYH-HKWTidzFSefPxx5V4Br_v5yM-aT_N6Y5AzNY73w/exec';
 
 // ════════════════════════════════
 //  DATA STORE
