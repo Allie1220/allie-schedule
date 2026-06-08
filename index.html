@@ -324,7 +324,7 @@
     <button class="tab-btn" onclick="switchTab('stats')">📊 時數統計</button>
     <button class="tab-btn" onclick="switchTab('leave')">🌿 休假管理</button>
   </nav>
-  <span id="sync-status" style="font-size:11px; letter-spacing:1px; color:var(--text3); white-space:nowrap;">⟳ 載入中…</span>
+  <span id="sync-status" style="font-size:11px; letter-spacing:1px; color:var(--text3); white-space:nowrap; cursor:pointer;" onclick="setApiUrl()" title="點此設定 API 網址">⚙ 未設定 API</span>
 </header>
 
 <!-- Loading overlay -->
@@ -560,26 +560,12 @@
   </div>
 </div>
 
-<script type="module">
+<script>
 // ════════════════════════════════
-//  FIREBASE SETUP
+//  GOOGLE SHEETS API 設定
+//  部署後把 SCRIPT_URL 換成你的 Apps Script 網址
 // ════════════════════════════════
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getFirestore, doc, getDoc, setDoc, onSnapshot }
-  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-
-const firebaseConfig = {
-  apiKey: "AIzaSyAanqwDJiK9YXmJJO-LNtYmB850g_xMYI4",
-  authDomain: "allie-s-schedule.firebaseapp.com",
-  projectId: "allie-s-schedule",
-  storageBucket: "allie-s-schedule.firebasestorage.app",
-  messagingSenderId: "198002775942",
-  appId: "1:198002775942:web:af493832024bf6ca09be07"
-};
-
-const fbApp = initializeApp(firebaseConfig);
-const db    = getFirestore(fbApp);
-const DOC_REF = doc(db, 'schedule', 'main');
+let SCRIPT_URL = localStorage.getItem('jcx_script_url') || '';
 
 // ════════════════════════════════
 //  DATA STORE
@@ -599,7 +585,6 @@ let appData = defaultData();
 let saveTimeout = null;
 
 function setSyncStatus(status) {
-  // status: 'saved' | 'saving' | 'error' | 'offline'
   const el = document.getElementById('sync-status');
   if (!el) return;
   const map = {
@@ -607,6 +592,7 @@ function setSyncStatus(status) {
     saving:  { text: '⟳ 儲存中…', color: 'var(--yellow)' },
     error:   { text: '✗ 儲存失敗', color: 'var(--red)' },
     offline: { text: '⚠ 離線模式', color: 'var(--orange)' },
+    nourl:   { text: '⚙ 未設定 API', color: 'var(--text3)' },
   };
   const s = map[status] || map.saved;
   el.textContent = s.text;
@@ -614,38 +600,89 @@ function setSyncStatus(status) {
 }
 
 async function saveData() {
-  // Debounce: wait 800ms after last change before writing
+  // 同時備份到 localStorage
+  localStorage.setItem('jcx_schedule_v1', JSON.stringify(appData));
+
+  if (!SCRIPT_URL) { setSyncStatus('nourl'); return; }
+
   clearTimeout(saveTimeout);
   saveTimeout = setTimeout(async () => {
     setSyncStatus('saving');
     try {
-      await setDoc(DOC_REF, appData);
+      await fetch(SCRIPT_URL + '?action=save', {
+        method: 'POST',
+        body: JSON.stringify({
+          shifts: appData.shifts,
+          leaves: appData.leaves,
+          meta: {
+            leaveBalance:     appData.leaveBalance,
+            cycleHoursTarget: appData.cycleHoursTarget,
+            cycleTargets:     appData.cycleTargets,
+            monthTargets:     appData.monthTargets,
+          }
+        }),
+      });
       setSyncStatus('saved');
     } catch(e) {
-      console.error('Firebase save error:', e);
+      console.error('Sheets save error:', e);
       setSyncStatus('error');
-      // Fallback to localStorage
-      localStorage.setItem('jcx_schedule_v1', JSON.stringify(appData));
     }
   }, 800);
 }
 
-async function loadFromFirebase() {
+async function loadData() {
   showLoading(true);
+
+  if (!SCRIPT_URL) {
+    const local = localStorage.getItem('jcx_schedule_v1');
+    if (local) appData = Object.assign(defaultData(), JSON.parse(local));
+    setSyncStatus('nourl');
+    showLoading(false);
+    init();
+    return;
+  }
+
   try {
-    const snap = await getDoc(DOC_REF);
-    if (snap.exists()) {
-      appData = Object.assign(defaultData(), snap.data());
+    const res  = await fetch(SCRIPT_URL + '?action=load');
+    const json = await res.json();
+
+    if (json.shifts || json.leaves || json.meta) {
+      // 合併雲端資料
+      const meta = json.meta || {};
+      appData = Object.assign(defaultData(), {
+        shifts:           json.shifts  || {},
+        leaves:           json.leaves  || [],
+        leaveBalance:     meta.leaveBalance     || defaultData().leaveBalance,
+        cycleHoursTarget: meta.cycleHoursTarget ?? 80,
+        cycleTargets:     meta.cycleTargets     || {},
+        monthTargets:     meta.monthTargets     || {},
+      });
+      localStorage.setItem('jcx_schedule_v1', JSON.stringify(appData));
+      setSyncStatus('saved');
     } else {
-      // First time — try migrating from localStorage
+      // 第一次使用，從 localStorage 遷移
       const local = localStorage.getItem('jcx_schedule_v1');
       if (local) {
         appData = Object.assign(defaultData(), JSON.parse(local));
-        await setDoc(DOC_REF, appData); // migrate up
+        // 上傳到雲端
+        await fetch(SCRIPT_URL + '?action=save', {
+          method: 'POST',
+          body: JSON.stringify({
+            shifts: appData.shifts,
+            leaves: appData.leaves,
+            meta: {
+              leaveBalance:     appData.leaveBalance,
+              cycleHoursTarget: appData.cycleHoursTarget,
+              cycleTargets:     appData.cycleTargets,
+              monthTargets:     appData.monthTargets,
+            }
+          }),
+        });
       }
+      setSyncStatus('saved');
     }
   } catch(e) {
-    console.error('Firebase load error:', e);
+    console.error('Sheets load error:', e);
     setSyncStatus('offline');
     const local = localStorage.getItem('jcx_schedule_v1');
     if (local) appData = Object.assign(defaultData(), JSON.parse(local));
@@ -656,6 +693,17 @@ async function loadFromFirebase() {
 
 function showLoading(show) {
   document.getElementById('loading-overlay').style.display = show ? 'flex' : 'none';
+}
+
+// 設定 API URL（首次使用）
+function setApiUrl() {
+  const url = prompt('請貼上你的 Apps Script 部署網址：');
+  if (url && url.startsWith('https://')) {
+    SCRIPT_URL = url.trim();
+    localStorage.setItem('jcx_script_url', SCRIPT_URL);
+    alert('設定成功！重新載入資料中…');
+    loadData();
+  }
 }
 
 // ════════════════════════════════
@@ -1253,13 +1301,13 @@ Object.assign(window, {
   filterRecords, renderRecords,
   renderStats, updateCycleTarget, updateMonthTarget,
   renderLeave, openLeaveModal, saveLeave, deleteLeave,
-  openModal, closeModal,
+  openModal, closeModal, setApiUrl,
 });
 
 // ════════════════════════════════
 //  BOOT
 // ════════════════════════════════
-loadFromFirebase();
+loadData();
 </script>
 </body>
 </html>
