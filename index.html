@@ -516,7 +516,7 @@
     </div>
     <div class="form-group">
       <label>週期</label>
-      <input type="text" id="f-cycle" placeholder="如：2025-C1">
+      <select id="f-cycle"></select>
     </div>
     <div class="form-group">
       <label>備註</label>
@@ -792,6 +792,7 @@ function init() {
   viewYear = today.getFullYear();
   viewMonth = today.getMonth();
   initTimeSelects();
+  if (migrateCycleLabels()) saveData();   // 舊週期名稱加上年份，並同步回雲端
   renderCalendar();
   renderTopStats();
 }
@@ -974,6 +975,91 @@ function renderTopStats() {
 // ════════════════════════════════
 let editingDate = null;
 
+// ── 週期：四週一期，以 2026-03-16（週一）為起算點，標籤格式 M/D-M/D ──
+const CYCLE_ANCHOR = new Date(2026, 2, 16);
+const CYCLE_DAYS = 28;
+
+function fmtMD(d) { return `${d.getMonth() + 1}/${d.getDate()}`; }
+function fmtROC(d) { return `${d.getFullYear() - 1911}/${d.getMonth() + 1}/${d.getDate()}`; }
+
+// 標籤格式：民國年/月/日-月/日，跨年時結束日也標年份
+// 例：115/11/23-12/20、115/12/21-116/1/17
+function cycleRange(index) {
+  const start = new Date(CYCLE_ANCHOR);
+  start.setDate(start.getDate() + index * CYCLE_DAYS);
+  const end = new Date(start);
+  end.setDate(end.getDate() + CYCLE_DAYS - 1);
+  const endText = end.getFullYear() === start.getFullYear() ? fmtMD(end) : fmtROC(end);
+  return {
+    start, end,
+    label:  `${fmtROC(start)}-${endText}`,
+    legacy: `${fmtMD(start)}-${fmtMD(end)}`,   // 舊版沒有年份的名稱，用於轉換舊資料
+  };
+}
+
+// 把舊版週期名稱（例 11/23-12/20）轉成含年份的新名稱（例 115/11/23-12/20）
+function migrateCycleLabels() {
+  let changed = false;
+  const LEGACY = /^\d{1,2}\/\d{1,2}-\d{1,2}\/\d{1,2}$/;
+  const legacyToNew = {};
+
+  Object.entries(appData.shifts).forEach(([k, v]) => {
+    if (v.cycle && LEGACY.test(v.cycle)) {
+      const c = cycleRange(cycleIndexForDate(k));      // 以班次本身日期所屬週期為準
+      if (c.legacy === v.cycle) {
+        legacyToNew[v.cycle] = c.label;
+        v.cycle = c.label;
+        changed = true;
+      }
+    }
+  });
+
+  // 週期的應出勤時數也要跟著換名稱
+  const targets = appData.cycleTargets || {};
+  Object.keys(targets).forEach(old => {
+    if (!LEGACY.test(old)) return;
+    let neu = legacyToNew[old];
+    if (!neu) {
+      for (let i = -30; i <= 30 && !neu; i++) {
+        const c = cycleRange(i);
+        if (c.legacy === old) neu = c.label;
+      }
+    }
+    if (neu && !(neu in targets)) {
+      targets[neu] = targets[old];
+      delete targets[old];
+      changed = true;
+    }
+  });
+  return changed;
+}
+
+function cycleIndexForDate(dateStr) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const days = Math.round((new Date(y, m - 1, d) - CYCLE_ANCHOR) / 86400000);
+  return Math.floor(days / CYCLE_DAYS);
+}
+
+function cycleLabelForDate(dateStr) {
+  return cycleRange(cycleIndexForDate(dateStr)).label;
+}
+
+// 週期下拉選單：新的在前；新增班次時自動帶入該日期所屬週期
+function fillCycleSelect(selected, dateStr) {
+  const sel = document.getElementById('f-cycle');
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const newest = cycleIndexForDate(todayStr) + 13;   // 往後預留約一年
+  const oldest = -12;                                 // 往前約一年
+  const labels = [];
+  for (let i = newest; i >= oldest; i--) labels.push(cycleRange(i).label);
+
+  const value = selected || cycleLabelForDate(dateStr);
+  if (value && !labels.includes(value)) labels.unshift(value);   // 保留舊的自訂週期名稱
+
+  sel.innerHTML = labels.map(l => `<option value="${l}">${l}</option>`).join('');
+  sel.value = value;
+}
+
 function openShiftModal(dateStr, existing) {
   editingDate = dateStr;
   const [y, m, d] = dateStr.split('-');
@@ -990,7 +1076,7 @@ function openShiftModal(dateStr, existing) {
   setTimeSelect('f-punch-out',  existing?.punchOut  || '');
   setTimeSelect('f-ot-in',      existing?.otIn      || '');
   setTimeSelect('f-ot-out',     existing?.otOut     || '');
-  document.getElementById('f-cycle').value      = existing?.cycle || '';
+  fillCycleSelect(existing?.cycle || '', dateStr);
   document.getElementById('f-note').value       = existing?.note  || '';
 
   document.getElementById('delete-btn').style.display = existing ? 'block' : 'none';
@@ -1106,7 +1192,8 @@ function renderStats() {
   const cycleMap = {};
   Object.entries(appData.shifts).forEach(([k, v]) => {
     if (v.cycle) {
-      if (!cycleMap[v.cycle]) cycleMap[v.cycle] = { hours: 0, otHours: 0, days: 0 };
+      if (!cycleMap[v.cycle]) cycleMap[v.cycle] = { hours: 0, otHours: 0, days: 0, first: k };
+      if (k < cycleMap[v.cycle].first) cycleMap[v.cycle].first = k;
       cycleMap[v.cycle].hours   += calcHours(v.punchIn, v.punchOut, v.punchIn2, v.punchOut1);
       cycleMap[v.cycle].otHours += calcOTHours(v.otIn, v.otOut);
       cycleMap[v.cycle].days++;
@@ -1117,7 +1204,8 @@ function renderStats() {
   cyclesGrid.innerHTML = '';
 
   const target = appData.cycleHoursTarget;
-  const entries = Object.entries(cycleMap).sort(([a],[b]) => a.localeCompare(b));
+  // 依該週期最早一筆班次日期排序，新的在前
+  const entries = Object.entries(cycleMap).sort(([, a], [, b]) => b.first.localeCompare(a.first));
 
   if (!entries.length) {
     cyclesGrid.innerHTML = `<div style="grid-column:1/-1; text-align:center; color:var(--text3); padding:32px;">
