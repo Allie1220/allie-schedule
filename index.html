@@ -324,7 +324,10 @@
     <button class="tab-btn" onclick="switchTab('stats')">📊 時數統計</button>
     <button class="tab-btn" onclick="switchTab('leave')">🌿 休假管理</button>
   </nav>
-  <span id="sync-status" style="font-size:11px; letter-spacing:1px; color:var(--text3); white-space:nowrap;">⟳ 載入中…</span>
+  <span style="display:flex; align-items:center; gap:12px;">
+    <span id="sync-status" style="font-size:11px; letter-spacing:1px; color:var(--text3); white-space:nowrap;">⟳ 載入中…</span>
+    <button class="tab-btn" style="font-size:11px; padding:5px 10px; border:1px solid var(--border);" onclick="exportBackup()" title="下載完整備份">💾 備份</button>
+  </span>
 </header>
 
 <!-- Loading overlay -->
@@ -565,7 +568,7 @@
 //  GOOGLE SHEETS API 設定
 //  部署後把 SCRIPT_URL 換成你的 Apps Script 網址
 // ════════════════════════════════
-let SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxefhc6noyDcpF3A-b8cLLZ6cfZYH-HKWTidzFSefPxx5V4Br_v5yM-aT_N6Y5AzNY73w/exec';
+let SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxa4VbWp1HXG5PsT2qBoj3v6BLCKO370YApZlrvTJrx_FSbzf1L3S8B7S7__GzqauKK/exec';
 
 // ════════════════════════════════
 //  DATA STORE
@@ -577,7 +580,8 @@ function defaultData() {
     leaveBalance: { dayoff: 0, regular: 0, official: 0, holiday: 0, personal: 7, sick: 30 },
     cycleHoursTarget: 80,
     cycleTargets: {},
-    monthTargets: {}
+    monthTargets: {},
+    updatedAt: ''
   };
 }
 
@@ -599,8 +603,34 @@ function setSyncStatus(status) {
   el.style.color = s.color;
 }
 
+function buildPayload() {
+  return {
+    shifts: appData.shifts,
+    leaves: appData.leaves,
+    meta: {
+      leaveBalance:     appData.leaveBalance,
+      cycleHoursTarget: appData.cycleHoursTarget,
+      cycleTargets:     appData.cycleTargets,
+      monthTargets:     appData.monthTargets,
+      updatedAt:        appData.updatedAt || '',
+    }
+  };
+}
+
+// 送到雲端，並確認 Apps Script 真的回報成功（以前沒檢查，失敗也會顯示已同步）
+async function pushToCloud() {
+  const res = await fetch(SCRIPT_URL + '?action=save', {
+    method: 'POST',
+    body: JSON.stringify(buildPayload()),
+  });
+  const r = await res.json();
+  if (!r.ok) throw new Error(r.error || 'save failed');
+  return true;
+}
+
 async function saveData() {
-  // 同時備份到 localStorage
+  // 記錄修改時間，並先備份到本機
+  appData.updatedAt = new Date().toISOString();
   localStorage.setItem('jcx_schedule_v1', JSON.stringify(appData));
 
   if (!SCRIPT_URL) { setSyncStatus('nourl'); return; }
@@ -609,25 +639,24 @@ async function saveData() {
   saveTimeout = setTimeout(async () => {
     setSyncStatus('saving');
     try {
-      await fetch(SCRIPT_URL + '?action=save', {
-        method: 'POST',
-        body: JSON.stringify({
-          shifts: appData.shifts,
-          leaves: appData.leaves,
-          meta: {
-            leaveBalance:     appData.leaveBalance,
-            cycleHoursTarget: appData.cycleHoursTarget,
-            cycleTargets:     appData.cycleTargets,
-            monthTargets:     appData.monthTargets,
-          }
-        }),
-      });
+      await pushToCloud();
       setSyncStatus('saved');
     } catch(e) {
       console.error('Sheets save error:', e);
       setSyncStatus('error');
+      alert('⚠ 雲端儲存失敗，資料暫存在這台裝置。\n請不要清除瀏覽器資料，並回報此訊息：\n' + e.message);
     }
   }, 800);
+}
+
+// 匯出完整備份（JSON 檔）
+function exportBackup() {
+  const blob = new Blob([JSON.stringify(appData, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `schedule-backup-${new Date().toISOString().slice(0,10)}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
 }
 
 async function loadData() {
@@ -646,39 +675,37 @@ async function loadData() {
     const res  = await fetch(SCRIPT_URL + '?action=load');
     const json = await res.json();
 
+    const localRaw = localStorage.getItem('jcx_schedule_v1');
+    const local = localRaw ? Object.assign(defaultData(), JSON.parse(localRaw)) : null;
+
     if (json.shifts || json.leaves || json.meta) {
-      // 合併雲端資料
       const meta = json.meta || {};
-      appData = Object.assign(defaultData(), {
+      const cloud = Object.assign(defaultData(), {
         shifts:           json.shifts  || {},
         leaves:           json.leaves  || [],
         leaveBalance:     meta.leaveBalance     || defaultData().leaveBalance,
         cycleHoursTarget: meta.cycleHoursTarget ?? 80,
         cycleTargets:     meta.cycleTargets     || {},
         monthTargets:     meta.monthTargets     || {},
+        updatedAt:        meta.updatedAt || '',
       });
-      localStorage.setItem('jcx_schedule_v1', JSON.stringify(appData));
-      setSyncStatus('saved');
-    } else {
-      // 第一次使用，從 localStorage 遷移
-      const local = localStorage.getItem('jcx_schedule_v1');
-      if (local) {
-        appData = Object.assign(defaultData(), JSON.parse(local));
-        // 上傳到雲端
-        await fetch(SCRIPT_URL + '?action=save', {
-          method: 'POST',
-          body: JSON.stringify({
-            shifts: appData.shifts,
-            leaves: appData.leaves,
-            meta: {
-              leaveBalance:     appData.leaveBalance,
-              cycleHoursTarget: appData.cycleHoursTarget,
-              cycleTargets:     appData.cycleTargets,
-              monthTargets:     appData.monthTargets,
-            }
-          }),
-        });
+
+      // 本機比雲端新 = 上次雲端儲存失敗過，保留本機並重新上傳，避免被舊資料蓋掉
+      if (local && local.updatedAt && local.updatedAt > (cloud.updatedAt || '')) {
+        appData = local;
+        try { await pushToCloud(); setSyncStatus('saved'); }
+        catch(e) { console.error(e); setSyncStatus('error'); }
+      } else {
+        appData = cloud;
+        localStorage.setItem('jcx_schedule_v1', JSON.stringify(appData));
+        setSyncStatus('saved');
       }
+    } else if (local) {
+      // 雲端是空的，用本機資料上傳
+      appData = local;
+      try { await pushToCloud(); setSyncStatus('saved'); }
+      catch(e) { console.error(e); setSyncStatus('error'); }
+    } else {
       setSyncStatus('saved');
     }
   } catch(e) {
@@ -1301,7 +1328,7 @@ Object.assign(window, {
   filterRecords, renderRecords,
   renderStats, updateCycleTarget, updateMonthTarget,
   renderLeave, openLeaveModal, saveLeave, deleteLeave,
-  openModal, closeModal, setApiUrl,
+  openModal, closeModal, setApiUrl, exportBackup,
 });
 
 // ════════════════════════════════
