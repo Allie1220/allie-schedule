@@ -79,6 +79,13 @@
   .stat-card .label { font-size: 11px; text-transform: uppercase; letter-spacing: 2px; color: var(--text2); margin-bottom: 8px; }
   .stat-card .value { font-family: 'DM Mono', monospace; font-size: 32px; font-weight: 500; color: var(--text); line-height: 1; }
   .stat-card .sub { font-size: 12px; color: var(--text3); margin-top: 6px; }
+  .rest-grid { display: grid; grid-template-columns: auto repeat(3, 1fr); gap: 6px 10px; align-items: baseline; }
+  .rest-h { font-size: 11px; color: var(--text3); letter-spacing: 1px; text-align: center; }
+  .rest-r { font-size: 12px; color: var(--text2); letter-spacing: 1px; }
+  .rest-v { font-family: 'DM Mono', monospace; font-size: 22px; font-weight: 500; color: var(--text); text-align: center; line-height: 1.2; }
+  #rest-c-holiday, #rest-m-holiday { color: var(--orange); }
+  #rest-c-regular, #rest-m-regular { color: var(--accent4); }
+  #rest-c-off,     #rest-m-off     { color: var(--accent2); }
   .stat-card .accent-bar {
     position: absolute; bottom: 0; left: 0; height: 3px;
     background: var(--accent); border-radius: 0 2px 0 0;
@@ -364,10 +371,24 @@
       <div class="accent-bar" id="bar-shifts" style="width:0%; background: var(--accent4)"></div>
     </div>
     <div class="stat-card">
-      <div class="label">剩餘病假</div>
-      <div class="value" id="stat-leave">0</div>
-      <div class="sub">天</div>
-      <div class="accent-bar" id="bar-leave" style="width:0%; background: var(--accent3)"></div>
+      <div class="label">休假統計（天）</div>
+      <div class="rest-grid">
+        <div class="rest-h"></div>
+        <div class="rest-h">國定</div>
+        <div class="rest-h">例休</div>
+        <div class="rest-h">休息</div>
+
+        <div class="rest-r">本週期</div>
+        <div class="rest-v" id="rest-c-holiday">0</div>
+        <div class="rest-v" id="rest-c-regular">0</div>
+        <div class="rest-v" id="rest-c-off">0</div>
+
+        <div class="rest-r">本月</div>
+        <div class="rest-v" id="rest-m-holiday">0</div>
+        <div class="rest-v" id="rest-m-regular">0</div>
+        <div class="rest-v" id="rest-m-off">0</div>
+      </div>
+      <div class="sub" id="rest-cycle-label" style="margin-top:8px;"></div>
     </div>
   </div>
 
@@ -955,19 +976,48 @@ function renderTopStats() {
   const cycleVals = Object.values(cycleMap);
   const latestCycle = cycleVals.length ? cycleVals[cycleVals.length - 1] : 0;
 
-  const leaveLeft = appData.leaveBalance.sick || 0;
   const target = 160;
 
   document.getElementById('stat-month-hours').textContent = totalH.toFixed(1);
   document.getElementById('stat-month-sub').textContent   = totalOT > 0 ? `小時　⚡加班 ${totalOT.toFixed(1)}h` : '小時';
   document.getElementById('stat-cycle-hours').textContent = latestCycle.toFixed(1);
   document.getElementById('stat-shifts').textContent = shifts;
-  document.getElementById('stat-leave').textContent = leaveLeft;
 
   document.getElementById('bar-month').style.width = Math.min(100, totalH / target * 100) + '%';
   document.getElementById('bar-cycle').style.width = Math.min(100, latestCycle / appData.cycleHoursTarget * 100) + '%';
   document.getElementById('bar-shifts').style.width = Math.min(100, shifts / 26 * 100) + '%';
-  document.getElementById('bar-leave').style.width = Math.min(100, leaveLeft / 30 * 100) + '%';
+
+  renderRestStats(prefix);
+}
+
+// 休假統計：國定假日、例休、休息，分「本週期」與「本月」計算天數
+function localDateStr(d) {
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+
+function renderRestStats(monthPrefix) {
+  const TYPES = { holiday: 'holiday', regular: 'regular-off', off: 'off' };
+
+  // 本週期 = 今天所屬的四週週期
+  const cyc = cycleRange(cycleIndexForDate(localDateStr(new Date())));
+  const cStart = localDateStr(cyc.start), cEnd = localDateStr(cyc.end);
+
+  const c = { holiday: 0, regular: 0, off: 0 };
+  const m = { holiday: 0, regular: 0, off: 0 };
+
+  Object.entries(appData.shifts).forEach(([k, v]) => {
+    Object.entries(TYPES).forEach(([key, type]) => {
+      if (v.type !== type) return;
+      if (k >= cStart && k <= cEnd) c[key]++;
+      if (k.startsWith(monthPrefix)) m[key]++;
+    });
+  });
+
+  ['holiday', 'regular', 'off'].forEach(key => {
+    document.getElementById('rest-c-' + key).textContent = c[key];
+    document.getElementById('rest-m-' + key).textContent = m[key];
+  });
+  document.getElementById('rest-cycle-label').textContent = cyc.label;
 }
 
 // ════════════════════════════════
