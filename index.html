@@ -352,7 +352,7 @@
     <button class="tab-btn active" onclick="switchTab('calendar')">📅 月曆</button>
     <button class="tab-btn" onclick="switchTab('records')">🕐 打卡記錄</button>
     <button class="tab-btn" onclick="switchTab('stats')">📊 時數統計</button>
-    <button class="tab-btn" onclick="switchTab('leave')">💰 薪資試算</button>
+    <button class="tab-btn" onclick="switchTab('leave')">⏱ 加班明細</button>
   </nav>
   <span style="display:flex; align-items:center; gap:12px;">
     <span id="sync-status" style="font-size:11px; letter-spacing:1px; color:var(--text3); white-space:nowrap;">⟳ 載入中…</span>
@@ -475,43 +475,8 @@
 
 <!-- ════════ LEAVE PANEL ════════ -->
 <div id="panel-leave" class="panel">
-  <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px;">
-    <button class="filter-btn" onclick="salaryMonth(-1)">‹</button>
-    <div class="section-title" style="margin:0;flex:1;text-align:center;" id="sal-month-label"></div>
-    <button class="filter-btn" onclick="salaryMonth(1)">›</button>
-  </div>
-
-  <div class="leave-summary" style="grid-template-columns:repeat(3,1fr);">
-    <div class="leave-card"><div class="lv-num" id="sal-total" style="color:var(--accent-text)">0</div><div class="lv-label">預估實領</div></div>
-    <div class="leave-card"><div class="lv-num" id="sal-gross">0</div><div class="lv-label">應發合計</div></div>
-    <div class="leave-card"><div class="lv-num" id="sal-ded">0</div><div class="lv-label">扣款合計</div></div>
-  </div>
-
-  <div class="section-title">本月明細</div>
-  <div class="leave-list" id="sal-lines" style="margin-bottom:24px;"></div>
-
-  <div class="section-title">本月加減項</div>
-  <div class="leave-list" style="margin-bottom:24px;">
-    <div class="leave-item"><div class="leave-info"><div class="lt">津貼／獎金（加項）</div></div>
-      <input type="number" id="sal-bonus" min="0" step="1" style="width:110px;text-align:right" onchange="saveSalaryInputs()"></div>
-    <div class="leave-item"><div class="leave-info"><div class="lt">勞健保／其他扣款（減項）</div></div>
-      <input type="number" id="sal-deduct" min="0" step="1" style="width:110px;text-align:right" onchange="saveSalaryInputs()"></div>
-  </div>
-
-  <div class="section-title">薪資設定（每月通用）</div>
-  <div class="leave-list">
-    <div class="leave-item"><div class="leave-info"><div class="lt">時薪（元）</div></div>
-      <input type="number" id="sal-hourly" min="0" step="1" style="width:110px;text-align:right" onchange="saveSalaryInputs()"></div>
-    <div class="leave-item"><div class="leave-info"><div class="lt">上班加班倍率</div><div class="ls">上班日加班時間</div></div>
-      <input type="number" id="sal-m-ot" min="0" step="0.01" style="width:110px;text-align:right" onchange="saveSalaryInputs()"></div>
-    <div class="leave-item"><div class="leave-info"><div class="lt">休加倍率</div><div class="ls">休息日出勤＋加班時間</div></div>
-      <input type="number" id="sal-m-dayoff" min="0" step="0.01" style="width:110px;text-align:right" onchange="saveSalaryInputs()"></div>
-    <div class="leave-item"><div class="leave-info"><div class="lt">國加倍率</div><div class="ls">國定假日出勤＋加班時間</div></div>
-      <input type="number" id="sal-m-holiday" min="0" step="0.01" style="width:110px;text-align:right" onchange="saveSalaryInputs()"></div>
-  </div>
-  <div style="font-size:12px;color:var(--text3);margin-top:10px;line-height:1.6;">
-    試算僅供參考。倍率為單一數字，未依加班時數分段（法定平日加班前2小時1.34倍、之後1.67倍），請依你實際薪資條調整。
-  </div>
+  <div class="leave-summary" id="ot-summary" style="grid-template-columns:repeat(4,1fr);"></div>
+  <div id="ot-list"></div>
 </div>
 
 <!-- ════════ SHIFT MODAL ════════ -->
@@ -660,6 +625,7 @@ function defaultData() {
     monthTargets: {},
     salary: { hourly: 200, otMul: 1.34, dayoffMul: 1.34, holidayMul: 2 },
     salaryExtras: {},
+    otUse: {},
     updatedAt: ''
   };
 }
@@ -693,6 +659,7 @@ function buildPayload() {
       monthTargets:     appData.monthTargets,
       salary:           appData.salary,
       salaryExtras:     appData.salaryExtras,
+      otUse:            appData.otUse,
       updatedAt:        appData.updatedAt || '',
     }
   };
@@ -770,6 +737,7 @@ async function loadData() {
         monthTargets:     meta.monthTargets     || {},
         salary:           meta.salary           || defaultData().salary,
         salaryExtras:     meta.salaryExtras     || {},
+        otUse:            meta.otUse            || {},
         updatedAt:        meta.updatedAt || '',
       });
 
@@ -863,7 +831,7 @@ function switchTab(tab) {
   if (tab === 'calendar') renderTopStats();   // 應出勤時數可能剛在統計頁改過
   if (tab === 'records') renderRecords();
   if (tab === 'stats') renderStats();
-  if (tab === 'leave') renderSalary();
+  if (tab === 'leave') renderOT();
 }
 
 // ════════════════════════════════
@@ -1443,58 +1411,87 @@ function updateMonthTarget(ym, val) {
 
 
 // ════════════════════════════════
-//  SALARY
+//  OVERTIME DETAIL（加班明細）
 // ════════════════════════════════
-let salYear = new Date().getFullYear(), salMonth = new Date().getMonth();
-function salaryMonth(d) {
-  salMonth += d;
-  if (salMonth < 0) { salMonth = 11; salYear--; }
-  if (salMonth > 11) { salMonth = 0; salYear++; }
-  renderSalary();
-}
-function saveSalaryInputs() {
-  const g = id => parseFloat(document.getElementById(id).value) || 0;
-  appData.salary = { hourly: g('sal-hourly'), otMul: g('sal-m-ot'), dayoffMul: g('sal-m-dayoff'), holidayMul: g('sal-m-holiday') };
-  if (!appData.salaryExtras) appData.salaryExtras = {};
-  appData.salaryExtras[`${salYear}-${String(salMonth+1).padStart(2,'0')}`] = { bonus: g('sal-bonus'), deduct: g('sal-deduct') };
-  saveData();
-  renderSalary(true);
-}
-function renderSalary(keepInputs) {
-  const ym = `${salYear}-${String(salMonth+1).padStart(2,'0')}`;
-  document.getElementById('sal-month-label').textContent = `${salYear - 1911} 年 ${salMonth+1} 月`;
-  const sa = Object.assign({ hourly:200, otMul:1.34, dayoffMul:1.34, holidayMul:2 }, appData.salary || {});
-  const ex = (appData.salaryExtras || {})[ym] || { bonus:0, deduct:0 };
-  if (!keepInputs) {
-    const set = (id, v) => document.getElementById(id).value = v;
-    set('sal-hourly', sa.hourly); set('sal-m-ot', sa.otMul); set('sal-m-dayoff', sa.dayoffMul); set('sal-m-holiday', sa.holidayMul);
-    set('sal-bonus', ex.bonus || ''); set('sal-deduct', ex.deduct || '');
-  }
-  let reg = 0, ot = 0, dayoff = 0, holi = 0;
+function otEntries() {
+  const list = [];
   Object.entries(appData.shifts).forEach(([k, v]) => {
-    if (!k.startsWith(ym)) return;
     const w = calcHours(v.punchIn, v.punchOut, v.punchIn2, v.punchOut1);
     const o = calcOTHours(v.otIn, v.otOut);
-    if (v.type === 'dayoff-ot') dayoff += w + o;
-    else if (v.type === 'holiday-ot') holi += w + o;
-    else { reg += w; ot += o; }
+    const isOT = OT_SHIFT_TYPES.includes(v.type);
+    const total = Math.round((isOT ? w + o : o) * 10) / 10;
+    if (total <= 0) return;
+    let range = '';
+    if (isOT) range = `${v.punchIn||''}~${v.punchOut||''}` + (o ? `（加班 ${v.otIn}~${v.otOut}）` : '');
+    else range = `${v.otIn}~${v.otOut}`;
+    list.push({ date: k, total, range, type: v.type });
   });
-  const money = n => '$' + Math.round(n).toLocaleString();
-  const lines = [
-    ['一般工時', reg, 1],
-    ['上班加班', ot, sa.otMul],
-    ['休加', dayoff, sa.dayoffMul],
-    ['國加', holi, sa.holidayMul],
-  ].map(([n, h, m]) => ({ n, h, m, amt: h * sa.hourly * m }));
-  const gross = lines.reduce((t, l) => t + l.amt, 0) + (ex.bonus || 0);
-  const ded = ex.deduct || 0;
-  document.getElementById('sal-gross').textContent = money(gross);
-  document.getElementById('sal-ded').textContent = money(ded);
-  document.getElementById('sal-total').textContent = money(gross - ded);
-  document.getElementById('sal-lines').innerHTML = lines.map(l => `
-    <div class="leave-item"><div class="leave-info"><div class="lt">${l.n}</div>
-    <div class="ls">${l.h.toFixed(1)} 小時 × $${sa.hourly} × ${l.m}</div></div>
-    <div class="mono" style="font-family:'DM Mono'">${money(l.amt)}</div></div>`).join('');
+  return list.sort((a, b) => b.date.localeCompare(a.date));
+}
+function otDeadline(dateStr) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const t = new Date(y, m - 1 + 3, 1);
+  const last = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate();
+  t.setDate(Math.min(d, last));
+  return localDateStr(t);
+}
+function setOT(date, field, val) {
+  if (!appData.otUse) appData.otUse = {};
+  const cur = appData.otUse[date] || { mode: 'comp', used: 0 };
+  if (field === 'mode') cur.mode = val; else cur.used = parseFloat(val) || 0;
+  appData.otUse[date] = cur;
+  saveData();
+  renderOT();
+}
+function renderOT() {
+  const entries = otEntries();
+  const use = appData.otUse || {};
+  let total = 0, comp = 0, pay = 0;
+  entries.forEach(e => {
+    const u = use[e.date] || { mode: 'comp', used: 0 };
+    const used = Math.min(u.used || 0, e.total);
+    total += e.total;
+    if (u.mode === 'pay') pay += used; else comp += used;
+  });
+  const f = n => (Math.round(n * 10) / 10).toString();
+  const remain = total - comp - pay;
+  document.getElementById('ot-summary').innerHTML = [
+    ['總加班', total, 'var(--accent-text)'],
+    ['已用補休', comp, 'var(--text)'],
+    ['已用加班費', pay, 'var(--text)'],
+    ['剩餘', remain, 'var(--green)'],
+  ].map(([l, n, c]) => `<div class="leave-card"><div class="lv-num" style="color:${c}">${f(n)}<span style="font-size:12px">h</span></div><div class="lv-label" style="letter-spacing:0">${l}</div></div>`).join('');
+
+  const box = document.getElementById('ot-list');
+  if (!entries.length) { box.innerHTML = '<div style="text-align:center;color:var(--text3);padding:32px;">尚無加班記錄 — 在班次填寫加班時段，或選休加／國加</div>'; return; }
+  const today = localDateStr(new Date());
+  let html = '', curYM = '';
+  entries.forEach(e => {
+    const ym = e.date.slice(0, 7);
+    if (ym !== curYM) { curYM = ym; html += `<div class="section-title" style="margin-top:18px;">${ym.slice(0,4)} 年 ${+ym.slice(5)} 月</div>`; }
+    const u = use[e.date] || { mode: 'comp', used: 0 };
+    const used = Math.min(u.used || 0, e.total);
+    const left = e.total - used;
+    const opts = [];
+    for (let x = 0; x <= e.total + 1e-9; x += 0.5) opts.push(Math.round(x * 10) / 10);
+    if (!opts.includes(e.total)) opts.push(e.total);
+    const dl = otDeadline(e.date);
+    const [, mm, dd] = e.date.split('-');
+    const wd = '日一二三四五六'[new Date(e.date + 'T00:00:00').getDay()];
+    const expired = dl < today && left > 0;
+    html += `<div class="leave-item" style="flex-direction:column;align-items:stretch;gap:10px;margin-bottom:10px;">
+      <div style="font-weight:600;">${mm}-${dd} (${wd})　${e.range} <span class="shift-tag ${e.type}" style="display:inline-flex;margin-left:6px;">${shiftLabel(e.type)}</span></div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center;font-size:12px;color:var(--text3);">
+        <div>使用方式<br><select onchange="setOT('${e.date}','mode',this.value)" style="margin-top:4px;width:100%;">
+          <option value="comp"${u.mode!=='pay'?' selected':''}>補休</option><option value="pay"${u.mode==='pay'?' selected':''}>加班費</option></select></div>
+        <div>使用時數<br><select onchange="setOT('${e.date}','used',this.value)" style="margin-top:4px;width:100%;">
+          ${opts.map(o => `<option value="${o}"${o===used?' selected':''}>${o}</option>`).join('')}</select></div>
+        <div>未使用時數<br><span style="display:inline-block;margin-top:8px;font-family:'DM Mono';font-size:16px;color:var(--text);">${f(left)}</span></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;font-size:12px;"><span style="color:var(--text3)">加班 ${f(e.total)} 小時</span><span style="color:var(--red)">${expired?'已逾期 ':''}期限：${dl}</span></div>
+    </div>`;
+  });
+  box.innerHTML = html;
 }
 
 // ════════════════════════════════
@@ -1604,7 +1601,7 @@ Object.assign(window, {
   openShiftModal, saveShift, deleteShift, quickEdit,
   filterRecords, renderRecords,
   renderStats, updateCycleTarget, updateMonthTarget,
-  renderSalary, salaryMonth, saveSalaryInputs, renderLeave, openLeaveModal, saveLeave, deleteLeave,
+  renderOT, setOT, renderLeave, openLeaveModal, saveLeave, deleteLeave,
   openModal, closeModal, setApiUrl, exportBackup,
 });
 
