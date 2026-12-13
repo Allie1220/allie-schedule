@@ -7,24 +7,26 @@
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&family=DM+Mono:wght@300;400;500&family=Bebas+Neue&display=swap" rel="stylesheet">
 <style>
   :root {
-    --bg: #130e1b;
-    --surface: #1c1626;
-    --surface2: #261e33;
-    --border: #3a2e4e;
-    --accent: #9873B9;        /* 主色：使用者指定的紫 */
-    --accent-text: #c9aee6;   /* 主色的淺色版，用在深色底上的文字 */
-    --accent2: #4a9be8;
-    --accent3: #e84a6a;
-    --accent4: #4ae89b;
-    --text: #f0eaf7;
-    --text2: #aa9fbd;
-    --text3: #7a6e90;
-    --red: #e84a6a;
-    --blue: #4a9be8;
-    --green: #4ae89b;
-    --yellow: #e8c84a;
-    --purple: #9b4ae8;
-    --orange: #e88a4a;
+    color-scheme: light;
+    --bg: #EADECE;            /* 杏色（依你提供的色卡取色） */
+    --surface: #F6EFE3;       /* 卡片、標題列：比杏色淺一階 */
+    --surface2: #EEE4D3;      /* 輸入框、懸停底色 */
+    --border: #D2C3AA;
+    --accent: #9873B9;        /* 主色：紫 */
+    --accent-deep: #7A58A1;   /* 主色深一階：用在白字按鈕，對比度足夠 */
+    --accent-text: #6B4A91;   /* 主色當文字用 */
+    --accent2: #245A99;
+    --accent3: #A62A45;
+    --accent4: #146A44;
+    --text: #3A2F3C;
+    --text2: #64586A;
+    --text3: #74687B;
+    --red: #A62A45;
+    --blue: #245A99;
+    --green: #146A44;
+    --yellow: #7A5700;
+    --purple: #6F33A6;
+    --orange: #964210;
   }
 
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -32,8 +34,8 @@
   body {
     font-family: 'Noto Sans TC', sans-serif;
     background:
-      radial-gradient(900px 500px at 88% -8%, #9873b922, transparent 65%),
-      radial-gradient(700px 500px at -10% 105%, #9873b914, transparent 65%),
+      radial-gradient(900px 500px at 88% -8%, #9873b930, transparent 65%),
+      radial-gradient(700px 500px at -10% 105%, #9873b91f, transparent 65%),
       var(--bg);
     background-attachment: fixed;
     color: var(--text);
@@ -66,8 +68,11 @@
     font-family: 'Noto Sans TC', sans-serif; font-size: 13px; cursor: pointer;
     transition: all .2s;
   }
-  .tab-btn.active { background: var(--accent); color: #130e1b; font-weight: 700; }
+  .tab-btn.active { background: var(--accent-deep); color: #fff; font-weight: 700; }
   .tab-btn:hover:not(.active) { background: var(--surface2); color: var(--text); }
+
+  .stat-card, .cycle-card, .leave-card, .leave-item, .cal-cell { box-shadow: 0 1px 2px #6a4f3a1a; }
+  .modal { box-shadow: 0 12px 40px #2e223855; }
 
   /* ── PANELS ── */
   .panel { display: none; padding: 28px 32px; }
@@ -149,22 +154,22 @@
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     max-width: 100%;
   }
-  .shift-tag.work       { background: #4a9be822; color: #4a9be8; border: 1px solid #4a9be844; }
-  .shift-tag.morning    { background: #e8c84a22; color: #e8c84a; border: 1px solid #e8c84a44; }
-  .shift-tag.evening    { background: #4a9be822; color: #4a9be8; border: 1px solid #4a9be844; }
-  .shift-tag.night      { background: #9b4ae822; color: #c07aff; border: 1px solid #9b4ae844; }
-  .shift-tag.off        { background: #4ae89b22; color: #4ae89b; border: 1px solid #4ae89b44; }
-  .shift-tag.regular-off{ background: #4ae89b22; color: #4ae89b; border: 1px solid #4ae89b44; }
-  .shift-tag.leave      { background: #e84a6a22; color: #e84a6a; border: 1px solid #e84a6a44; }
-  .shift-tag.holiday    { background: #e88a4a22; color: #e88a4a; border: 1px solid #e88a4a44; }
-  .shift-tag.dayoff-ot  { background: #e8c84a33; color: #e8c84a; border: 1px solid #e8c84a66; font-style: italic; }
-  .shift-tag.holiday-ot { background: #e88a4a33; color: #ff9f5a; border: 1px solid #e88a4a66; font-style: italic; }
+  .shift-tag.work       { background: #245a9922; color: #245a99; border: 1px solid #245a9944; }
+  .shift-tag.morning    { background: #7a570022; color: #7a5700; border: 1px solid #7a570044; }
+  .shift-tag.evening    { background: #245a9922; color: #245a99; border: 1px solid #245a9944; }
+  .shift-tag.night      { background: #6f33a622; color: #6f33a6; border: 1px solid #6f33a644; }
+  .shift-tag.off        { background: #146a4422; color: #146a44; border: 1px solid #146a4444; }
+  .shift-tag.regular-off{ background: #146a4422; color: #146a44; border: 1px solid #146a4444; }
+  .shift-tag.leave      { background: #a62a4522; color: #a62a45; border: 1px solid #a62a4544; }
+  .shift-tag.holiday    { background: #96421022; color: #964210; border: 1px solid #96421044; }
+  .shift-tag.dayoff-ot  { background: #7a570033; color: #7a5700; border: 1px solid #7a570066; font-style: italic; }
+  .shift-tag.holiday-ot { background: #96421033; color: #964210; border: 1px solid #96421066; font-style: italic; }
 
   .hours-dot { font-family: 'DM Mono'; font-size: 10px; color: var(--text3); }
 
   /* ── SHIFT MODAL ── */
   .modal-overlay {
-    display: none; position: fixed; inset: 0; background: #000000bb;
+    display: none; position: fixed; inset: 0; background: #2e2238a6;
     z-index: 200; align-items: center; justify-content: center;
     backdrop-filter: blur(4px);
   }
@@ -201,7 +206,7 @@
   }
   .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .btn-primary {
-    width: 100%; padding: 12px; background: var(--accent); color: #130e1b;
+    width: 100%; padding: 12px; background: var(--accent-deep); color: #fff;
     border: none; border-radius: 8px; font-size: 14px; font-weight: 700;
     cursor: pointer; transition: opacity .2s; margin-top: 8px;
   }
@@ -287,7 +292,7 @@
     background: transparent; color: var(--text2); font-size: 12px; cursor: pointer;
     transition: all .2s;
   }
-  .filter-btn.active { background: var(--accent); color: #130e1b; border-color: var(--accent); font-weight: 700; }
+  .filter-btn.active { background: var(--accent-deep); color: #fff; border-color: var(--accent-deep); font-weight: 700; }
   .filter-btn:hover:not(.active) { border-color: var(--text2); color: var(--text); }
 
   /* ── RESPONSIVE ── */
@@ -319,11 +324,11 @@
     display: inline-block; padding: 2px 8px; border-radius: 20px;
     font-size: 11px; font-weight: 600;
   }
-  .tag-a { background: #e8c84a22; color: #e8c84a; }
-  .tag-b { background: #4a9be822; color: #4a9be8; }
-  .tag-c { background: #9b4ae822; color: #c07aff; }
-  .tag-off { background: #4ae89b22; color: #4ae89b; }
-  .tag-leave { background: #e84a6a22; color: #e84a6a; }
+  .tag-a { background: #7a570022; color: #7a5700; }
+  .tag-b { background: #245a9922; color: #245a99; }
+  .tag-c { background: #6f33a622; color: #6f33a6; }
+  .tag-off { background: #146a4422; color: #146a44; }
+  .tag-leave { background: #a62a4522; color: #a62a45; }
 
   /* ── 手機版：月曆 7 欄一定要放得下，不能被切掉 ── */
   @media (max-width: 600px) {
@@ -358,7 +363,7 @@
 <!-- Loading overlay -->
 <div id="loading-overlay" style="
   display:flex; position:fixed; inset:0; z-index:999;
-  background:#130e1bee; align-items:center; justify-content:center;
+  background:#eadecef2; align-items:center; justify-content:center;
   flex-direction:column; gap:16px;">
   <div style="width:40px; height:40px; border:3px solid var(--border); border-top-color:var(--accent);
     border-radius:50%; animation:spin .8s linear infinite;"></div>
@@ -471,7 +476,7 @@
 
   <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:16px;">
     <div class="section-title" style="margin-bottom:0; flex:1;">休假記錄</div>
-    <button class="filter-btn" style="background:var(--accent); color:#130e1b; border-color:var(--accent); font-weight:700;" onclick="openLeaveModal()">+ 申請休假</button>
+    <button class="filter-btn" style="background:var(--accent-deep); color:#fff; border-color:var(--accent-deep); font-weight:700;" onclick="openLeaveModal()">+ 申請休假</button>
   </div>
   <div class="leave-list" id="leave-list"></div>
 </div>
@@ -540,15 +545,15 @@
         </div>
       </div>
     </div>
-    <div class="punch-section" style="border-color:#e8c84a44;">
-      <div class="punch-section-title" style="color:#e8c84a88;">⚡ 加班時數（不計入上班時數）</div>
+    <div class="punch-section" style="border-color:#7a570066;">
+      <div class="punch-section-title" style="color:var(--yellow);">⚡ 加班時數（不計入上班時數）</div>
       <div class="form-row">
         <div class="form-group">
-          <label style="color:#e8c84a99;">加班開始</label>
+          <label style="color:var(--yellow);">加班開始</label>
           <select id="f-ot-in"><option value="">—</option></select>
         </div>
         <div class="form-group">
-          <label style="color:#e8c84a99;">加班結束</label>
+          <label style="color:var(--yellow);">加班結束</label>
           <select id="f-ot-out"><option value="">—</option></select>
         </div>
       </div>
@@ -1234,7 +1239,7 @@ function renderRecords() {
     const schedH = calcHours(s.schedIn, s.schedOut);
     const diff = workH - schedH;
     const isOTShift = OT_SHIFT_TYPES.includes(s.type);
-    const locColors = { '本店':'#e8c84a', '分店A':'#4a9be8', '分店B':'#9b4ae8', '外燴':'#e88a4a' };
+    const locColors = { '本店':'#7a5700', '分店A':'#245a99', '分店B':'#6f33a6', '外燴':'#964210' };
     const [y, m, d] = dateStr.split('-');
 
     const tr = document.createElement('tr');
@@ -1242,7 +1247,7 @@ function renderRecords() {
       <td class="mono">${y}/${m}/${d}</td>
       <td>
         <span class="loc-badge">
-          <span class="loc-dot" style="background:${locColors[s.location]||'#5a5e72'}"></span>
+          <span class="loc-dot" style="background:${locColors[s.location]||'#9a8fa0'}"></span>
           ${s.location || '—'}
         </span>
       </td>
@@ -1427,14 +1432,14 @@ function renderLeave() {
     return;
   }
 
-  const leaveColors = { dayoff:'#e8c84a', regular:'#4a9be8', official:'#e88a4a', holiday:'#9b4ae8', personal:'#4ae89b', sick:'#e84a6a' };
+  const leaveColors = { dayoff:'#7a5700', regular:'#245a99', official:'#964210', holiday:'#6f33a6', personal:'#146a44', sick:'#a62a45' };
 
   appData.leaves.sort((a,b) => b.start.localeCompare(a.start)).forEach((l, i) => {
     const days = Math.round((new Date(l.end) - new Date(l.start)) / 86400000) + 1;
     const div = document.createElement('div');
     div.className = 'leave-item';
     div.innerHTML = `
-      <div class="leave-dot" style="background:${leaveColors[l.type]||'#5a5e72'}"></div>
+      <div class="leave-dot" style="background:${leaveColors[l.type]||'#9a8fa0'}"></div>
       <div class="leave-info">
         <div class="lt">${leaveTypeLabel(l.type)} · ${days} 天</div>
         <div class="ls">${l.start} ~ ${l.end}${l.note ? ' · ' + l.note : ''}</div>
