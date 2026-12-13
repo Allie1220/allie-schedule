@@ -1479,8 +1479,9 @@ function renderOT() {
     const [, mm, dd] = e.date.split('-');
     const wd = '日一二三四五六'[new Date(e.date + 'T00:00:00').getDay()];
     const expired = dl < today && left > 0;
-    html += `<div class="leave-item" style="flex-direction:column;align-items:stretch;gap:10px;margin-bottom:10px;">
-      <div style="font-weight:600;">${mm}-${dd} (${wd})　${e.range} <span class="shift-tag ${e.type}" style="display:inline-flex;margin-left:6px;">${shiftLabel(e.type)}</span></div>
+    const done = left <= 0.0001;
+    html += `<div class="leave-item" style="flex-direction:column;align-items:stretch;gap:10px;margin-bottom:10px;${done?'background:#cfc3b2;border-color:#b8aa95;opacity:.6;box-shadow:none;':''}">
+      <div style="font-weight:600;">${done?'✓ ':''}${mm}-${dd} (${wd})　${e.range} <span class="shift-tag ${e.type}" style="display:inline-flex;margin-left:6px;">${shiftLabel(e.type)}</span></div>
       <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center;font-size:12px;color:var(--text3);">
         <div>使用方式<br><select onchange="setOT('${e.date}','mode',this.value)" style="margin-top:4px;width:100%;">
           <option value="comp"${u.mode!=='pay'?' selected':''}>補休</option><option value="pay"${u.mode==='pay'?' selected':''}>加班費</option></select></div>
@@ -1488,7 +1489,7 @@ function renderOT() {
           ${opts.map(o => `<option value="${o}"${o===used?' selected':''}>${o}</option>`).join('')}</select></div>
         <div>未使用時數<br><span style="display:inline-block;margin-top:8px;font-family:'DM Mono';font-size:16px;color:var(--text);">${f(left)}</span></div>
       </div>
-      <div style="display:flex;justify-content:space-between;font-size:12px;"><span style="color:var(--text3)">加班 ${f(e.total)} 小時</span><span style="color:var(--red)">${expired?'已逾期 ':''}期限：${dl}</span></div>
+      <div style="display:flex;justify-content:space-between;font-size:12px;"><span style="color:var(--text3)">加班 ${f(e.total)} 小時</span><span style="color:var(--red)">${done?'已用完':(expired?'已逾期 ':'')+'期限：'+dl}</span></div>
     </div>`;
   });
   box.innerHTML = html;
